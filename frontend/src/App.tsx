@@ -73,14 +73,14 @@ function AppContent() {
               fileType: getFileType(f.originalName),
               size: f.size,
               modifiedAt: new Date(f.updatedAt || f.uploadedAt),
-              parentId: f.folderId || null,
+              parentId: f.folderId != null ? String(f.folderId) : null,
             })),
             ...foldersData.map((f: any) => ({
               id: f._id,
               name: f.name,
               type: 'folder' as const,
               modifiedAt: new Date(f.updatedAt || f.createdAt),
-              parentId: f.parentId || null,
+              parentId: f.parentId != null ? String(f.parentId) : null,
             })),
           ];
           
@@ -227,7 +227,7 @@ function AppContent() {
             type: 'file',
             fileType: getFileType(data.originalName),
             size: data.size,
-            parentId: data.folderId || null,
+            parentId: data.folderId != null ? String(data.folderId) : null,
             modifiedAt: new Date(),
           };
           setFiles(prev => [...prev, newFile]);

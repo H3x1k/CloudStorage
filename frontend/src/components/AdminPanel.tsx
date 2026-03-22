@@ -6,8 +6,10 @@ interface Invite {
   expiresAt: string;
   used: boolean;
   createdAt: string;
-  createdBy?: { username: string };
-  usedBy?: { username: string };
+  createdBy?: number;
+  createdByUsername?: string;
+  usedBy?: number | null;
+  usedByUsername?: string;
   registeredAt?: string;
 }
 
@@ -215,7 +217,7 @@ export default function AdminPanel({ onClose }: AdminPanelProps) {
               </div>
               <div className="detail-row">
                 <span className="detail-label">Created By</span>
-                <span className="detail-value">{selectedInvite.createdBy?.username || 'Unknown'}</span>
+                <span className="detail-value">{selectedInvite.createdByUsername || 'Unknown'}</span>
               </div>
               <div className="detail-row">
                 <span className="detail-label">Created At</span>
@@ -231,7 +233,7 @@ export default function AdminPanel({ onClose }: AdminPanelProps) {
                 <>
                   <div className="detail-row">
                     <span className="detail-label">Used By</span>
-                    <span className="detail-value">{selectedInvite.usedBy?.username || 'Unknown'}</span>
+                    <span className="detail-value">{selectedInvite.usedByUsername || 'Unknown'}</span>
                   </div>
                   <div className="detail-row">
                     <span className="detail-label">Registered At</span>

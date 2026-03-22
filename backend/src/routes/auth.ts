@@ -10,8 +10,8 @@ router.post('/register', async (req: Request, res: Response) => {
     try {
         const { username, password, inviteCode } = req.body;
 
-        const invite = await Invite.findOne({ inviteCode });
-        if (!invite || invite.used || new Date() > invite.expiresAt) {
+        const invite = Invite.findByCode(inviteCode);
+        if (!invite || invite.used || new Date() > new Date(invite.expiresAt)) {
             return res.status(400).json({ error: 'Invalid or expired invite code' });
         }
 
@@ -23,13 +23,13 @@ router.post('/register', async (req: Request, res: Response) => {
             return res.status(400).json({ error: 'Password must be at least 6 characters' });
         }
 
-        const existing = await User.findOne({ username });
+        const existing = User.findByUsername(username);
         if (existing) {
             return res.status(400).json({ error: 'Username already exists' });
         }
 
         const passwordHash = await bcrypt.hash(password, 10);
-        const user = await User.create({
+        const user = User.create({
             username,
             passwordHash,
             role: 'user',
@@ -37,19 +37,16 @@ router.post('/register', async (req: Request, res: Response) => {
             usedStorage: 0,
         });
 
-        invite.used = true;
-        invite.usedBy = user._id;
-        invite.registeredAt = new Date();
-        await invite.save();
+        Invite.markAsUsed(invite.id, user.id);
 
-        res.cookie('session', user._id.toString(), {
+        res.cookie('session', user.id.toString(), {
             httpOnly: true,
             sameSite: 'strict',
             maxAge: 7 * 24 * 60 * 60 * 1000,
             signed: true,
         });
 
-        res.status(201).json({ user });
+        res.status(201).json({ user: User.toPublic(user) });
     } catch (error) {
         console.error('Register error:', error);
         res.status(500).json({ error: 'Registration failed' });
@@ -64,7 +61,7 @@ router.post('/login', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Username and password are required' });
     }
 
-    const user = await User.findOne({ username });
+    const user = User.findByUsername(username);
     if (!user) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
@@ -74,14 +71,14 @@ router.post('/login', async (req: Request, res: Response) => {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    res.cookie('session', user._id.toString(), {
+    res.cookie('session', user.id.toString(), {
       httpOnly: true,
       sameSite: 'strict',
       maxAge: 7 * 24 * 60 * 60 * 1000,
       signed: true,
     });
 
-    res.json({ user });
+    res.json({ user: User.toPublic(user) });
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({ error: 'Login failed' });

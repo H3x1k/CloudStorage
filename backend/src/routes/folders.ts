@@ -8,7 +8,7 @@ router.use(authenticate);
 
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?._id?.toString();
+    const userId = (req as any).user?.id;
     if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
     const { name, parentId } = req.body;
@@ -17,14 +17,14 @@ router.post('/', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Folder name is required' });
     }
 
-    const folder = await Folder.create({
+    const folder = Folder.create({
       userId,
       name: name.trim(),
-      parentId: parentId || null,
+      parentId: parentId ? parseInt(parentId, 10) : null,
     });
 
     res.status(201).json({
-      folderId: folder._id.toString(),
+      folderId: folder.id.toString(),
       name: folder.name,
       parentId: folder.parentId,
       createdAt: folder.createdAt,
@@ -37,18 +37,18 @@ router.post('/', async (req: Request, res: Response) => {
 
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?._id?.toString();
+    const userId = (req as any).user?.id;
     if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
     const { parentId } = req.query;
 
-    const query: any = { userId };
+    let parentIdValue: number | null | undefined = undefined;
     if (parentId !== undefined) {
-      query.parentId = parentId === 'null' ? null : parentId;
+      parentIdValue = parentId === 'null' ? null : parseInt(parentId as string, 10);
     }
 
-    const folders = await Folder.find(query).sort({ name: 1 });
-    res.json(folders);
+    const folders = Folder.findByUser(userId, parentIdValue);
+    res.json(folders.map(f => Folder.toResponse(f)));
   } catch (error) {
     res.status(500).json({ error: 'Failed to list folders' });
   }
@@ -56,23 +56,31 @@ router.get('/', async (req: Request, res: Response) => {
 
 router.patch('/:folderId', async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?._id?.toString();
+    const userId = (req as any).user?.id;
     if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
-    const folder = await Folder.findOne({ _id: req.params.folderId, userId });
+    const folderId = parseInt(req.params.folderId, 10);
+    const folder = Folder.findByIdAndUser(folderId, userId);
     if (!folder) return res.status(404).json({ error: 'Folder not found' });
 
+    const updates: { name?: string; parentId?: number | null } = {};
+
     if (req.body.name) {
-      folder.name = req.body.name.trim();
+      updates.name = req.body.name.trim();
     }
 
     if (req.body.parentId !== undefined) {
-      folder.parentId = req.body.parentId;
+      updates.parentId = req.body.parentId === null || req.body.parentId === 'null' 
+        ? null 
+        : parseInt(req.body.parentId, 10);
     }
 
-    await folder.save();
+    if (Object.keys(updates).length > 0) {
+      Folder.update(folderId, updates);
+    }
 
-    res.json({ success: true, folder });
+    const updatedFolder = Folder.findById(folderId);
+    res.json({ success: true, folder: updatedFolder ? Folder.toResponse(updatedFolder) : undefined });
   } catch (error) {
     res.status(500).json({ error: 'Failed to update folder' });
   }
@@ -80,13 +88,14 @@ router.patch('/:folderId', async (req: Request, res: Response) => {
 
 router.delete('/:folderId', async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?._id?.toString();
+    const userId = (req as any).user?.id;
     if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
-    const folder = await Folder.findOne({ _id: req.params.folderId, userId });
+    const folderId = parseInt(req.params.folderId, 10);
+    const folder = Folder.findByIdAndUser(folderId, userId);
     if (!folder) return res.status(404).json({ error: 'Folder not found' });
 
-    await folder.deleteOne();
+    Folder.delete(folderId);
 
     res.json({ success: true });
   } catch (error) {

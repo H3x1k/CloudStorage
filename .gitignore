@@ -29,5 +29,6 @@ Thumbs.db
 
 # Uploads/storage
 backend/storage/
+backend/data/
 
 backend/scripts

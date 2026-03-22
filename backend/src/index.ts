@@ -1,5 +1,4 @@
 import express from 'express';
-import mongoose from 'mongoose';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
@@ -8,12 +7,27 @@ import filesRouter from './routes/files.js';
 import authRouter from './routes/auth.js';
 import invitesRouter from './routes/invites.js';
 import foldersRouter from './routes/folders.js';
+import { initializeDatabase } from './database.js';
+import fs from 'fs/promises';
+import path from 'path';
 
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 3001;
 const COOKIE_SECRET = process.env.COOKIE_SECRET || 'dev-secret-change-in-production';
+const DB_PATH = process.env.DB_PATH || path.join(process.cwd(), 'data');
+
+async function ensureDataDir() {
+  try {
+    const dataDir = path.dirname(DB_PATH);
+    await fs.mkdir(dataDir, { recursive: true });
+  } catch (error: any) {
+    if (error.code !== 'EEXIST') {
+      console.error('Failed to create data directory:', error);
+    }
+  }
+}
 
 app.use(cors({
   origin: 'http://localhost:5173',
@@ -36,15 +50,8 @@ app.get('/api/health', (req, res) => {
 });
 
 async function start() {
-  const mongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/cloudstorage';
-  
-  try {
-    await mongoose.connect(mongoUri);
-    console.log('Connected to MongoDB');
-  } catch (error) {
-    console.error('MongoDB connection error:', error);
-    console.log('Note: Make sure MongoDB is running. You can install it with: brew install mongodb-community');
-  }
+  await ensureDataDir();
+  initializeDatabase();
 
   app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);

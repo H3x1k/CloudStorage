@@ -1,7 +1,6 @@
 import { Router, Request, Response } from 'express';
 import multer from 'multer';
 import fs from 'fs/promises';
-import { v4 as uuidv4 } from 'uuid';
 import { saveFile, listFiles, getFilePath, deleteFile, getFileInfo } from '../services/storage.js';
 import { User } from '../models/User.js';
 import { File } from '../models/File.js';
@@ -16,19 +15,17 @@ const upload = multer({
 
 router.post('/', upload.single('file'), async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?._id?.toString();
+    const userId = (req as any).user?.id;
     if (!userId) return res.status(401).json({ error: 'Unauthorized' });
     if (!req.file) return res.status(400).json({ error: 'No file provided' });
 
-    const user = await User.findById(userId);
+    const user = User.findById(userId);
     if (!user) return res.status(401).json({ error: 'User not found' });
 
-    // Check file size limit (skip for admins)
     if (user.role !== 'admin' && req.file.size > MAX_FILE_SIZE) {
       return res.status(413).json({ error: 'File too large' });
     }
 
-    // Check storage limit (skip for admins with no limit)
     if (user.storageLimit) {
       const usedStorage = user.usedStorage || 0;
       if (usedStorage + req.file.size > user.storageLimit) {
@@ -39,8 +36,7 @@ router.post('/', upload.single('file'), async (req: Request, res: Response) => {
     const folderId = req.body.folderId || null;
     const { fileId } = await saveFile(userId, folderId, req.file);
 
-    user.usedStorage = (user.usedStorage || 0) + req.file.size;
-    await user.save();
+    User.updateUsedStorage(userId, (user.usedStorage || 0) + req.file.size);
 
     res.json({ fileId, originalName: req.file.originalname, size: req.file.size, folderId });
   } catch (error) {
@@ -51,7 +47,7 @@ router.post('/', upload.single('file'), async (req: Request, res: Response) => {
 
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?._id?.toString();
+    const userId = (req as any).user?.id;
     if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
     const files = await listFiles(userId);
@@ -63,7 +59,7 @@ router.get('/', async (req: Request, res: Response) => {
 
 router.get('/:fileId', async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?._id?.toString();
+    const userId = (req as any).user?.id;
     if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
     const file = await getFileInfo(userId, req.params.fileId);
@@ -77,7 +73,7 @@ router.get('/:fileId', async (req: Request, res: Response) => {
 
 router.delete('/:fileId', async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?._id?.toString();
+    const userId = (req as any).user?.id;
     if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
     const file = await getFileInfo(userId, req.params.fileId);
@@ -86,10 +82,9 @@ router.delete('/:fileId', async (req: Request, res: Response) => {
     const deleted = await deleteFile(userId, req.params.fileId);
     if (!deleted) return res.status(404).json({ error: 'File not found' });
 
-    const user = await User.findById(userId);
+    const user = User.findById(userId);
     if (user) {
-      user.usedStorage = Math.max(0, (user.usedStorage || 0) - file.size);
-      await user.save();
+      User.updateUsedStorage(userId, Math.max(0, (user.usedStorage || 0) - file.size));
     }
 
     res.json({ success: true });
@@ -100,19 +95,19 @@ router.delete('/:fileId', async (req: Request, res: Response) => {
 
 router.patch('/:fileId', async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?._id?.toString();
+    const userId = (req as any).user?.id;
     if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
-    const file = await File.findOne({ _id: req.params.fileId, userId });
+    const fileId = parseInt(req.params.fileId, 10);
+    const file = File.findByIdAndUser(fileId, userId);
     if (!file) return res.status(404).json({ error: 'File not found' });
 
     if (req.body.name) {
-      file.originalName = req.body.name;
+      File.update(fileId, { originalName: req.body.name });
     }
 
-    await file.save();
-
-    res.json({ success: true, file });
+    const updatedFile = File.findById(fileId);
+    res.json({ success: true, file: updatedFile ? File.toResponse(updatedFile) : undefined });
   } catch (error) {
     res.status(500).json({ error: 'Failed to rename file' });
   }
@@ -120,7 +115,7 @@ router.patch('/:fileId', async (req: Request, res: Response) => {
 
 router.get('/:fileId/download', async (req: Request, res: Response) => {
   try {
-    const userId = (req as any).user?._id?.toString();
+    const userId = (req as any).user?.id;
     if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
     const filePath = await getFilePath(userId, req.params.fileId);

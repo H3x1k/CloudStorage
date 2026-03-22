@@ -15,12 +15,12 @@ export const authenticate = async (
     return res.status(401).json({ error: 'Not authenticated' });
   }
 
-  const user = await User.findById(userId);
+  const user = User.findById(parseInt(userId, 10));
   if (!user) {
     return res.status(401).json({ error: 'User not found' });
   }
 
-  req.user = user;
+  req.user = User.toPublic(user);
   next();
 };
 
